@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#eef2ff">
+<meta name="format-detection" content="telephone=no">
+<title>访客 WiFi</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
+    background:linear-gradient(180deg,#e8efff 0%,#f3ecff 52%,#fff0f5 100%);
+    color:#2b3350;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:calc(22px + env(safe-area-inset-top)) 20px calc(22px + env(safe-area-inset-bottom));
+    -webkit-text-size-adjust:100%;text-size-adjust:100%;
+  }
+  .card{
+    width:100%;max-width:420px;background:#fff;border-radius:28px;padding:28px 22px 24px;
+    box-shadow:0 18px 48px rgba(43,51,80,.14);text-align:center;
+  }
+  .ico{font-size:42px;line-height:1}
+  h1{font-size:26px;font-weight:900;margin-top:6px;letter-spacing:.5px}
+  .label{font-size:15px;color:#8b95ad;font-weight:700;letter-spacing:1px}
+  .ssid-label{margin-top:22px}
+  .ssid{font-size:29px;font-weight:900;color:#4a5bd6;word-break:break-all;line-height:1.2;margin-top:4px}
+  .pass-label{margin-top:20px}
+  .pass{
+    font-size:34px;font-weight:900;letter-spacing:1px;color:#2b3350;margin-top:4px;
+    font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all;line-height:1.25;
+    user-select:text;-webkit-user-select:text;
+  }
+  .btn{
+    display:block;width:100%;margin-top:24px;height:72px;border:0;border-radius:20px;
+    font-family:inherit;font-size:23px;font-weight:900;letter-spacing:1px;color:#fff;
+    background:linear-gradient(135deg,#7c8cff,#a78bfa);
+    box-shadow:0 14px 30px rgba(124,140,255,.34);cursor:pointer;
+  }
+  .btn:active{transform:scale(.98)}
+  .btn.done{background:linear-gradient(135deg,#3ec98f,#25b57a);box-shadow:0 14px 30px rgba(62,201,143,.32)}
+  .hint{margin-top:14px;font-size:15px;color:#8b95ad;line-height:1.5}
+  .err{font-size:17px;color:#8b95ad;margin-top:12px;line-height:1.6}
+  .hide{display:none}
+  #flash{
+    position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translateX(-50%);
+    background:rgba(43,51,80,.9);color:#fff;font-size:15px;font-weight:700;padding:10px 18px;border-radius:999px;
+    opacity:0;transition:opacity .18s ease;pointer-events:none;white-space:nowrap;
+  }
+  #flash.show{opacity:1}
+</style>
+</head>
+<body>
+  <div class="card" id="okView">
+    <div class="ico">📶</div>
+    <h1>访客 WiFi</h1>
+    <div class="label ssid-label">网络名称</div>
+    <div class="ssid" id="ssidText"></div>
+    <div class="label pass-label">密码</div>
+    <div class="pass" id="passText"></div>
+    <button type="button" class="btn" id="copyBtn">复制密码</button>
+    <div class="hint" id="hintText">复制后到「设置 → WLAN」选择上面的网络，粘贴密码即可</div>
+  </div>
+
+  <div class="card hide" id="errView">
+    <div class="ico">📶</div>
+    <h1>二维码已过期</h1>
+    <div class="err">请让主人重新开启访客 WiFi，再扫一次墙上的二维码。</div>
+  </div>
+
+  <div id="flash"></div>
+
+<script>
+(function(){
+  function el(id){ return document.getElementById(id); }
+  function decodePart(s){ try{ return decodeURIComponent(String(s)); }catch(e){ return null; } }
+
+  function parseHash(){
+    var h = String(location.hash || '');
+    if(h.charAt(0) === '#') h = h.substring(1);
+    var out = {};
+    if(!h) return out;
+    var parts = h.split('&');
+    for(var i=0;i<parts.length;i++){
+      var p = parts[i];
+      if(!p) continue;
+      var j = p.indexOf('=');
+      var rawK = (j < 0) ? p : p.substring(0, j);
+      var rawV = (j < 0) ? '' : p.substring(j + 1);
+      var k = decodePart(rawK), v = decodePart(rawV);
+      if(k === null || v === null) return null;
+      out[k] = v;
+    }
+    return out;
+  }
+
+  var q = parseHash();
+  var ssid = (q && typeof q.s === 'string') ? q.s : '';
+  var pass = (q && typeof q.p === 'string') ? q.p : '';
+  if(!(q && ssid.length > 0 && pass.length > 0 && ssid.length <= 32 && pass.length <= 63)){
+    el('okView').classList.add('hide');
+    el('errView').classList.remove('hide');
+    return;
+  }
+
+  el('ssidText').textContent = ssid;
+  el('passText').textContent = pass;
+  try{ document.title = '访客 WiFi · ' + ssid; }catch(e){}
+
+  var btn = el('copyBtn'), hint = el('hintText'), flash = el('flash'), flashTimer = null;
+  function toast(text){
+    flash.textContent = text;
+    flash.classList.add('show');
+    if(flashTimer) clearTimeout(flashTimer);
+    flashTimer = setTimeout(function(){ flash.classList.remove('show'); }, 1600);
+  }
+  function ok(){
+    btn.textContent = '已复制 · 去 WLAN 粘贴';
+    btn.className = 'btn done';
+    hint.textContent = '到「设置 → WLAN」里选 ' + ssid + '，粘贴密码就能连上';
+  }
+  function legacyCopy(text){
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', 'readonly');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    var done = false;
+    try{
+      ta.focus();
+      ta.select();
+      if(ta.setSelectionRange) ta.setSelectionRange(0, text.length);
+      done = document.execCommand('copy');
+    }catch(e){ done = false; }
+    document.body.removeChild(ta);
+    return done;
+  }
+  function copy(){
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(pass).then(function(){ ok(); toast('密码已复制'); }, function(){
+        if(legacyCopy(pass)){ ok(); toast('密码已复制'); }
+        else { toast('请长按密码手动复制'); }
+      });
+    } else {
+      if(legacyCopy(pass)){ ok(); toast('密码已复制'); }
+      else { toast('请长按密码手动复制'); }
+    }
+  }
+  btn.addEventListener('click', copy, false);
+  el('passText').addEventListener('click', copy, false);
+})();
+</script>
+</body>
+</html>
